@@ -37,6 +37,7 @@
     <meta property="og:title" content="Fil et Fleur by Iris — Créations faites main">
     <meta property="og:description" content="Des peluches uniques, faites main avec amour et passion. Découvrez mes créations.">
     <meta property="og:type" content="website">
+    <!-- 👇 REMPLACEZ CE LIEN PAR UNE DE VOS PHOTOS CLOUDINARY 👇 -->
     <meta property="og:image" content="https://images.unsplash.com/photo-1615655406736-b37c4fabf923?q=80&w=1000&auto=format&fit=crop">
 
     <!-- Firebase SDK -->
@@ -1230,7 +1231,10 @@
             document.getElementById('imageModal').classList.remove('actif');
         }
 
-        function partagerCreation(id, nom) {
+        function partagerCreation(id) {
+            const creation = creations.find(c => c.id === id);
+            const nom = creation ? creation.nom : 'une création';
+            
             const url = window.location.href.split('?')[0];
             const shareData = {
                 title: 'Fil et Fleur - ' + nom,
@@ -1278,7 +1282,7 @@
 
             const isVintedSafe = c.lienVinted && isSafeUrl(c.lienVinted);
             const vintedBtn = isVintedSafe ? `<a href="${escapeHtml(c.lienVinted)}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="text-decoration:none;">🔗 Vinted</a>` : '';
-            const partageBtn = `<button onclick="partagerCreation('${c.id}', '${escapeHtml(c.nom).replace(/'/g, "\\'")}')" class="btn-secondary" style="text-decoration:none;">📤 Partager</button>`;
+            const partageBtn = `<button type="button" onclick="partagerCreation('${c.id}')" class="btn-secondary" style="text-decoration:none;">📤 Partager</button>`;
 
             document.getElementById('detailContenu').innerHTML = `
                 ${photosHtml}

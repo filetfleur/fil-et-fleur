@@ -37,7 +37,7 @@
     <meta property="og:title" content="Fil et Fleur by Iris — Créations faites main">
     <meta property="og:description" content="Des peluches uniques, faites main avec amour et passion. Découvrez mes créations.">
     <meta property="og:type" content="website">
-    <!-- 👇 REMPLACEZ CE LIEN PAR UNE DE VOS PHOTOS CLOUDINARY 👇 -->
+    <!-- 👇 Votre image Cloudinary est déjà intégrée ici 👇 -->
     <meta property="og:image" content="https://res.cloudinary.com/urbkbfju/image/upload/v1797192605/Copilot_20260419_143239.png">
 
     <!-- Firebase SDK -->
@@ -202,7 +202,7 @@
         .form-avis-group label { display: block; font-size: 0.8em; font-weight: 600; margin-bottom: 4px; }
         .form-avis-group input, .form-avis-group textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-family: var(--font); font-size: 0.9em; background: var(--bg); color: var(--text); }
         
-        /* === ÉTOILES CORRIGÉES === */
+        /* === ÉTOILES === */
         .star-rating { display: flex; gap: 5px; font-size: 1.8em; cursor: pointer; }
         .star-rating span { color: #d1d5db; transition: color 0.2s; }
         .star-rating span.active { color: #f59e0b; }
@@ -248,15 +248,19 @@
         .photo-item .btn-move-right { right: 2px; }
         
         #detailContenu { padding: 24px; }
-        .detail-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 20px; }
         
-        /* === IMAGES CLIQUABLES === */
-        .detail-image { 
-            width: 100%; height: 200px; object-fit: cover; 
-            border-radius: var(--radius-sm); background: var(--bg-soft); 
-            cursor: zoom-in; transition: opacity 0.2s;
-        }
-        .detail-image:hover { opacity: 0.8; }
+        /* === CARROUSEL PRODUIT === */
+        .carousel-wrapper { position: relative; width: 100%; margin-bottom: 20px; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-soft); }
+        .carousel-main { position: relative; width: 100%; height: 300px; display: flex; align-items: center; justify-content: center; }
+        .carousel-main img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; transition: opacity 0.2s; }
+        .carousel-main img:hover { opacity: 0.9; }
+        .carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255, 255, 255, 0.8); border: 1px solid var(--border); border-radius: 50%; width: 40px; height: 40px; font-size: 1.2em; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-md); transition: all 0.2s; z-index: 10; color: var(--text); }
+        .carousel-btn:hover { background: white; transform: translateY(-50%) scale(1.1); color: var(--primary); }
+        .carousel-btn.prev { left: 10px; }
+        .carousel-btn.next { right: 10px; }
+        .carousel-thumbnails { display: flex; gap: 8px; padding: 10px; overflow-x: auto; justify-content: center; background: var(--surface); }
+        .carousel-thumbnails .thumb { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; cursor: pointer; opacity: 0.5; transition: all 0.2s; border: 2px solid transparent; }
+        .carousel-thumbnails .thumb:hover, .carousel-thumbnails .thumb.active { opacity: 1; border-color: var(--primary); transform: scale(1.05); }
 
         .detail-info { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
         .detail-info-item { padding: 12px; background: var(--bg-soft); border-radius: var(--radius-sm); }
@@ -464,6 +468,8 @@
         let isAdmin = false;
         let currentFilter = 'tous';
         let avisNoteActuelle = 5;
+        let currentSlide = 0;
+        let currentPhotos = [];
         
         const MON_INSTAGRAM = "https://www.instagram.com/fil_et.fleur";
         const MON_TIKTOK = "https://www.tiktok.com/@fil_et_fleur";
@@ -1250,14 +1256,58 @@
             }
         }
 
+        function changeSlide(direction) {
+            if (currentPhotos.length <= 1) return;
+            currentSlide = (currentSlide + direction + currentPhotos.length) % currentPhotos.length;
+            updateCarousel();
+        }
+
+        function goToSlide(index) {
+            currentSlide = index;
+            updateCarousel();
+        }
+
+        function updateCarousel() {
+            const mainImg = document.getElementById('mainCarouselImage');
+            if (mainImg && currentPhotos[currentSlide]) {
+                mainImg.src = currentPhotos[currentSlide];
+            }
+            const thumbs = document.querySelectorAll('.carousel-thumbnails .thumb');
+            thumbs.forEach((t, i) => {
+                if (i === currentSlide) t.classList.add('active');
+                else t.classList.remove('active');
+            });
+        }
+
         function ouvrirDetail(id) {
             const c = creations.find(x => x.id === id);
             if (!c) return;
             document.getElementById('detailTitre').textContent = c.nom;
             
-            let photosHtml = c.photos && c.photos.length > 0 
-                ? `<div class="detail-galerie">${c.photos.map(p => `<img src="${p}" class="detail-image" onclick="ouvrirZoom(this.src)" alt="">`).join('')}</div>` 
-                : `<div class="carte-image" style="height:300px;">🌸</div>`;
+            currentSlide = 0;
+            currentPhotos = c.photos || [];
+            
+            let photosHtml = '';
+            if (currentPhotos.length > 0) {
+                photosHtml = `
+                    <div class="carousel-wrapper">
+                        <div class="carousel-main">
+                            <img id="mainCarouselImage" src="${currentPhotos[0]}" onclick="ouvrirZoom(this.src)" alt="Photo de la création">
+                            ${currentPhotos.length > 1 ? `
+                                <button type="button" class="carousel-btn prev" onclick="changeSlide(-1)">❮</button>
+                                <button type="button" class="carousel-btn next" onclick="changeSlide(1)">❯</button>
+                            ` : ''}
+                        </div>
+                        ${currentPhotos.length > 1 ? `
+                            <div class="carousel-thumbnails">
+                                ${currentPhotos.map((p, i) => `<img src="${p}" class="thumb ${i === 0 ? 'active' : ''}" onclick="goToSlide(${i})" alt="Miniature ${i+1}">`).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            } else {
+                photosHtml = `<div class="carte-image" style="height:300px;">🌸</div>`;
+            }
             
             const nbLikes = c.likes || 0;
             const hasLiked = localStorage.getItem('liked_' + c.id);

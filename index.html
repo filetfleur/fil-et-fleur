@@ -1,4 +1,34 @@
 <!DOCTYPE html>
+<!--
+  ⚠️  RÈGLES FIRESTORE RECOMMANDÉES (à coller dans la console Firebase > Firestore > Règles)
+  ============================================================================================
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+
+      // Créations : lecture publique, écriture réservée à l'admin connecté.
+      // Exception : un visiteur peut UNIQUEMENT incrémenter le champ "likes".
+      match /creations/{doc} {
+        allow read: if true;
+        allow create, delete: if request.auth != null;
+        allow update: if request.auth != null
+                      || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']);
+      }
+
+      // Avis : lecture des avis publiés pour tous, des avis en attente pour l'admin.
+      // Création libre mais uniquement au statut "en-attente" avec note 1..5.
+      match /avis/{doc} {
+        allow read: if resource.data.statut == 'publie' || request.auth != null;
+        allow create: if request.resource.data.statut == 'en-attente'
+                      && request.resource.data.note is int
+                      && request.resource.data.note >= 1
+                      && request.resource.data.note <= 5
+                      && request.resource.data.keys().hasOnly(['creationId','nom','note','commentaire','statut','date']);
+        allow update, delete: if request.auth != null;
+      }
+    }
+  }
+-->
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
@@ -86,6 +116,7 @@
         
         .btn-primary { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: var(--radius-sm); font-size: 0.95em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; font-family: var(--font); }
         .btn-primary:hover { background: var(--primary-hover); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
         .btn-secondary { background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); padding: 10px 20px; border-radius: var(--radius-sm); font-size: 0.95em; font-weight: 500; cursor: pointer; font-family: var(--font); }
         .btn-secondary:hover { background: var(--border); }
         .btn-danger { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; padding: 10px 20px; border-radius: var(--radius-sm); font-size: 0.95em; font-weight: 600; cursor: pointer; font-family: var(--font); transition: all 0.2s; }
@@ -133,7 +164,8 @@
         
         .biblio-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
         .biblio-actions button { padding: 6px 10px; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; font-size: 0.8em; cursor: pointer; color: var(--text); transition: all 0.2s; font-family: var(--font); }
-        .biblio-actions button:hover { border-color: var(--primary); color: var(--primary); }
+        .biblio-actions button:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+        .biblio-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
         
         .btn-sort { display: flex; gap: 4px; margin-right: 5px; }
         .btn-sort button { padding: 4px 8px; font-size: 0.75em; font-weight: 600; background: var(--bg-soft); border: 1px solid var(--border); color: var(--text); border-radius: 4px; cursor: pointer; transition: all 0.2s; }
@@ -214,7 +246,7 @@
         #detailContenu { padding: 24px; }
         .detail-galerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 20px; }
         
-        /* === NOUVEAU : IMAGES CLIQUABLES === */
+        /* === IMAGES CLIQUABLES === */
         .detail-image { 
             width: 100%; height: 200px; object-fit: cover; 
             border-radius: var(--radius-sm); background: var(--bg-soft); 
@@ -240,6 +272,7 @@
         .footer { text-align: center; padding: 40px 20px 30px; color: var(--text-muted); font-size: 0.9em; }
         .login-box { display: none; max-width: 400px; margin: 100px auto; padding: 30px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
         .login-box.actif { display: block; } .login-box h2 { margin-bottom: 20px; color: var(--primary); }
+        
         @media (max-width: 768px) {
             .topbar-inner { padding: 12px 16px; } .nav { order: 3; width: 100%; justify-content: center; overflow-x: auto; } .nav-btn { padding: 8px 12px; font-size: 0.85em; white-space: nowrap; }
             .kpi-bar, .toolbar, .galerie, .biblio-wrapper, .stats-grid { padding-left: 16px; padding-right: 16px; } .kpi-value { font-size: 1.6em; } 
@@ -251,7 +284,7 @@
             .social-buttons a { min-width: 100%; }
         }
 
-        /* === STYLE POUR LE ZOOM PHOTO === */
+        /* === ZOOM PHOTO === */
         #imageModal {
             display: none; position: fixed; z-index: 2000; inset: 0;
             background: rgba(0,0,0,0.9); justify-content: center; align-items: center;
@@ -299,8 +332,9 @@
     <div id="loginBox" class="login-box">
         <h2>Connexion Admin</h2>
         <div class="form-group"><label>Email</label><input type="email" id="loginEmail" placeholder="iris@exemple.com"></div>
-        <div class="form-group"><label>Mot de passe</label><input type="password" id="loginPassword" placeholder="••••••••"></div>
+        <div class="form-group"><label>Mot de passe</label><input type="password" id="loginPassword" placeholder="••••••••" onkeydown="if(event.key==='Enter')connexion()"></div>
         <button class="btn-primary" style="width:100%; justify-content:center;" onclick="connexion()">Se connecter</button>
+        <button class="btn-secondary" style="width:100%; justify-content:center; margin-top:10px;" onclick="annulerLogin()">Retour au site</button>
         <p id="loginError" style="color:var(--danger); margin-top:10px; font-size:0.9em;"></p>
     </div>
 
@@ -338,7 +372,7 @@
         <main id="onglet-bibliotheque" class="onglet">
             <div class="biblio-wrapper">
                 <table class="biblio-table">
-                    <thead><tr><th style="width:60px;">Photo</th><th>Nom</th><th>Statut</th><th>Prix</th><th>Vente</th><th style="width:220px;">Actions</th></tr></thead>
+                    <thead><tr><th style="width:60px;">Photo</th><th>Nom</th><th>Statut</th><th>Prix</th><th>Likes</th><th>Vente</th><th style="width:220px;">Actions</th></tr></thead>
                     <tbody id="biblioBody"></tbody>
                 </table>
             </div>
@@ -375,7 +409,7 @@
             <form id="formCreation" onsubmit="sauvegarderCreation(event)">
                 <input type="hidden" id="creationId">
                 <div class="form-row">
-                    <div class="form-group"><label>Nom *</label><input type="text" id="nom" required></div>
+                    <div class="form-group"><label>Nom *</label><input type="text" id="nom" required maxlength="100"></div>
                     <div class="form-group"><label>Statut *</label>
                         <select id="statut" required>
                             <option value="en-cours">🧵 En cours</option>
@@ -386,9 +420,9 @@
                         </select>
                     </div>
                 </div>
-                <div class="form-group"><label>Description</label><textarea id="description" rows="3"></textarea></div>
+                <div class="form-group"><label>Description</label><textarea id="description" rows="3" maxlength="1000"></textarea></div>
                 <div class="form-group">
-                    <label>Photos</label>
+                    <label>Photos (max 5)</label>
                     <div class="photo-input-row"><label class="file-label" style="width: 100%; justify-content: center;">📁 Ajouter des photos<input type="file" id="photoFile" accept="image/*" multiple onchange="previewPhotos(event)" style="display:none"></label></div>
                     <div id="previewContainer" class="preview-box"></div>
                     <p id="uploadStatus" style="font-size:0.8em; color:var(--primary); margin-top:5px;"></p>
@@ -397,7 +431,7 @@
                     <div class="form-group"><label>Prix (€)</label><input type="number" id="prix" step="0.01" min="0"></div>
                     <div class="form-group"><label>Date de vente</label><input type="date" id="dateVente"></div>
                 </div>
-                <div class="form-group"><label>Lien Vinted</label><input type="url" id="lienVinted"></div>
+                <div class="form-group"><label>Lien Vinted</label><input type="url" id="lienVinted" placeholder="https://..."></div>
                 <input type="hidden" id="ordre">
                 <div class="form-boutons"><button type="button" class="btn-secondary" onclick="fermerFormulaire()">Annuler</button><button type="submit" class="btn-primary" id="btnSubmit">💾 Enregistrer</button></div>
             </form>
@@ -411,10 +445,9 @@
         </div>
     </div>
 
-    <!-- NOUVELLE MODALE POUR LE ZOOM PHOTO -->
     <div id="imageModal">
         <span class="close-zoom" onclick="fermerZoom()">&times;</span>
-        <img id="imageZoom" src="" alt="Zoom">
+        <img id="imageZoom" src="" alt="Zoom" onclick="fermerZoom()">
     </div>
 
     <footer class="footer"><p>Fil et Fleur by Iris · Fait avec 🧶 et ❤️</p></footer>
@@ -431,6 +464,33 @@
         const MON_INSTAGRAM = "https://www.instagram.com/fil_et.fleur";
         const MON_TIKTOK = "https://www.tiktok.com/@fil_et_fleur";
         const MON_FACEBOOK = "https://www.facebook.com/laurent.outan.3762/";
+
+        // === FONCTIONS DE SÉCURITÉ ===
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str).replace(/[&<>"']/g, function(match) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[match];
+            });
+        }
+
+        function isSafeUrl(url) {
+            if (!url) return false;
+            try {
+                const parsed = new URL(url);
+                return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+            } catch (e) { return false; }
+        }
+
+        function formaterDate(dateStr) {
+            if (!dateStr) return '';
+            // Évite le décalage UTC en forçant la lecture locale
+            const parts = dateStr.split('-');
+            if (parts.length === 3) {
+                const date = new Date(parts[0], parts[1]-1, parts[2]);
+                return date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+            }
+            return new Date(dateStr).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
 
         window.addEventListener('firebaseReady', () => {
             const { auth, onAuthStateChanged } = window.FB;
@@ -484,6 +544,7 @@
                 afficherCreations();
                 mettreAJourStats();
                 afficherStatsDetaillees();
+                if (isAdmin) afficherBiblio();
             } catch (e) {
                 console.error("Erreur chargement:", e);
             }
@@ -520,6 +581,11 @@
             document.getElementById('mainContent').style.display = 'none';
         }
 
+        function annulerLogin() {
+            document.getElementById('loginBox').classList.remove('actif');
+            document.getElementById('mainContent').style.display = 'block';
+        }
+
         async function connexion() {
             const email = document.getElementById('loginEmail').value;
             const password = document.getElementById('loginPassword').value;
@@ -529,7 +595,10 @@
                 await signInWithEmailAndPassword(auth, email, password);
                 errorMsg.textContent = '';
             } catch (error) {
-                errorMsg.textContent = "Erreur : " + error.message;
+                let msg = "Erreur de connexion.";
+                if (error.code === 'auth/invalid-email') msg = "Email invalide.";
+                if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') msg = "Email ou mot de passe incorrect.";
+                errorMsg.textContent = msg;
             }
         }
 
@@ -549,7 +618,7 @@
             else document.getElementById('toolbarGalerie').style.display = 'none';
 
             if (nom === 'bibliotheque' && isAdmin) afficherBiblio();
-            if (nom === 'stats') afficherStatsDetaillees();
+            if (nom === 'stats' && isAdmin) afficherStatsDetaillees();
             if (nom === 'avis-admin' && isAdmin) afficherAvisAdmin();
         }
 
@@ -566,7 +635,9 @@
         function getCreationsFiltrees() {
             const recherche = document.getElementById('recherche').value.toLowerCase();
             return creations.filter(c => {
-                const matchRecherche = c.nom.toLowerCase().includes(recherche) || (c.description || '').toLowerCase().includes(recherche);
+                const nomMatch = (c.nom || '').toLowerCase().includes(recherche);
+                const descMatch = (c.description || '').toLowerCase().includes(recherche);
+                const matchRecherche = nomMatch || descMatch;
                 const matchStatut = currentFilter === 'tous' || c.statut === currentFilter;
                 return matchRecherche && matchStatut;
             });
@@ -596,7 +667,7 @@
                 ouvrirDetail(c.id);
             };
             const photo = c.photos && c.photos.length > 0 ? c.photos[0] : null;
-            const imageHtml = photo ? `<img src="${photo}" class="carte-image">` : `<div class="carte-image">🌸</div>`;
+            const imageHtml = photo ? `<img src="${photo}" class="carte-image" loading="lazy" alt="">` : `<div class="carte-image">🌸</div>`;
             
             const badges = { 
                 'en-vente': '<span class="badge badge-en-vente">En vente</span>', 
@@ -610,15 +681,27 @@
             const dateHtml = c.statut === 'vendu' && c.dateVente ? `<span class="date-vente">📅 ${formaterDate(c.dateVente)}</span>` : '';
             
             const nbLikes = c.likes || 0;
-            const heartIcon = nbLikes > 0 ? '❤️' : '🤍';
-            const likeHtml = `<button class="like-btn-card" onclick="liker('${c.id}', event)">${heartIcon} ${nbLikes}</button>`;
+            const hasLiked = localStorage.getItem('liked_' + c.id);
+            const heartIcon = hasLiked ? '❤️' : '🤍';
+            const likeHtml = `<button class="like-btn-card ${hasLiked ? 'liked' : ''}" onclick="liker('${c.id}', event)">${heartIcon} ${nbLikes}</button>`;
 
-            carte.innerHTML = `${likeHtml}${imageHtml}<div class="carte-body">${badges[c.statut]}<h3>${c.nom}</h3><p class="carte-desc">${c.description || 'Pas de description'}</p><div class="carte-footer">${prixHtml}${dateHtml}</div></div>`;
+            carte.innerHTML = `${likeHtml}${imageHtml}<div class="carte-body">${badges[c.statut]}<h3>${escapeHtml(c.nom)}</h3><p class="carte-desc">${escapeHtml(c.description || 'Pas de description')}</p><div class="carte-footer">${prixHtml}${dateHtml}</div></div>`;
             return carte;
         }
 
         async function liker(id, event) {
             if (event) event.stopPropagation();
+            if (localStorage.getItem('liked_' + id)) {
+                if (event) {
+                    const btn = event.target.closest('.like-btn-card');
+                    if (btn) {
+                        btn.style.transform = 'scale(0.9)';
+                        setTimeout(() => btn.style.transform = 'scale(1)', 150);
+                    }
+                }
+                return; // Déjà liké
+            }
+
             const { db, doc, updateDoc, increment } = window.FB;
             const creation = creations.find(c => c.id === id);
             if (!creation) return;
@@ -633,11 +716,13 @@
                 const ref = doc(db, "creations", id);
                 await updateDoc(ref, { likes: increment(1) });
                 creation.likes = (creation.likes || 0) + 1;
+                localStorage.setItem('liked_' + id, 'true');
                 afficherCreations();
                 
                 const detailBtn = document.getElementById('likeBtnDetail');
                 if (detailBtn && detailBtn.dataset.id === id) {
                     detailBtn.innerHTML = `❤️ J'aime (${creation.likes})`;
+                    detailBtn.classList.add('liked');
                 }
             } catch (e) {
                 console.error(e);
@@ -647,23 +732,31 @@
         function afficherBiblio() {
             if (!isAdmin) return;
             const tbody = document.getElementById('biblioBody');
+            const isFiltered = document.getElementById('recherche').value !== '' || currentFilter !== 'tous';
             const liste = getCreationsFiltrees().sort((a, b) => a.ordre - b.ordre);
             
             tbody.innerHTML = '';
+            if (liste.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 20px;">Aucune création trouvée.</td></tr>';
+                return;
+            }
+
             liste.forEach((c, index) => {
                 const tr = document.createElement('tr');
                 const photo = c.photos && c.photos.length > 0 ? c.photos[0] : null;
-                const img = photo ? `<img src="${photo}" class="biblio-thumb">` : `<div class="biblio-thumb">🌸</div>`;
+                const img = photo ? `<img src="${photo}" class="biblio-thumb" loading="lazy" alt="">` : `<div class="biblio-thumb">🌸</div>`;
                 const prix = c.prix ? `${parseFloat(c.prix).toFixed(2)} €` : '—';
                 const date = c.dateVente ? formaterDate(c.dateVente) : '—';
                 const likes = c.likes ? `❤️ ${c.likes}` : '—';
                 
-                const btnHaut = index > 0 ? `<button onclick="changerOrdre('${c.id}', 'up')" title="Monter">Monter</button>` : `<button disabled>Monter</button>`;
-                const btnBas = index < liste.length - 1 ? `<button onclick="changerOrdre('${c.id}', 'down')" title="Descendre">Descendre</button>` : `<button disabled>Descendre</button>`;
+                // Désactive le tri si une recherche est active
+                const canMove = !isFiltered;
+                const btnHaut = (index > 0 && canMove) ? `<button onclick="changerOrdre('${c.id}', 'up')" title="Monter">▲</button>` : `<button disabled>▲</button>`;
+                const btnBas = (index < liste.length - 1 && canMove) ? `<button onclick="changerOrdre('${c.id}', 'down')" title="Descendre">▼</button>` : `<button disabled>▼</button>`;
 
                 tr.innerHTML = `
                     <td>${img}</td>
-                    <td><strong>${c.nom}</strong><br><small style="color:var(--text-muted)">Position : ${index + 1}</small></td>
+                    <td><strong>${escapeHtml(c.nom)}</strong><br><small style="color:var(--text-muted)">Pos : ${c.ordre}</small></td>
                     <td>${c.statut}</td>
                     <td>${prix}</td>
                     <td>${likes}</td>
@@ -692,18 +785,18 @@
             else if (direction === 'down' && index < liste.length - 1) cibleIndex = index + 1;
             else return;
 
+            // Échange
             const temp = liste[index];
             liste[index] = liste[cibleIndex];
             liste[cibleIndex] = temp;
 
+            // Mise à jour locale
             for (let i = 0; i < liste.length; i++) {
                 const item = creations.find(c => c.id === liste[i].id);
                 if (item) item.ordre = i + 1;
             }
 
-            afficherBiblio();
-            afficherCreations();
-
+            // Sauvegarde Firestore (en arrière-plan)
             const { db, doc, updateDoc } = window.FB;
             try {
                 for (let i = 0; i < liste.length; i++) {
@@ -711,8 +804,11 @@
                 }
             } catch (e) {
                 console.error("Erreur de tri :", e);
-                alert("Impossible de sauvegarder l'ordre.");
+                alert("Impossible de sauvegarder l'ordre sur le serveur.");
             }
+
+            afficherBiblio();
+            afficherCreations();
         }
 
         function mettreAJourStats() {
@@ -725,21 +821,87 @@
         }
 
         function afficherStatsDetaillees() {
+            // --- 1. RÉPARTITION PAR STATUT ---
             const statutDiv = document.getElementById('chartStatut');
-            if(!statutDiv) return;
-            const total = creations.length || 1;
-            const statuts = [
-                { cle: 'en-vente', label: 'En vente', cls: 'amber' }, 
-                { cle: 'sur-commande', label: 'Sur commande', cls: 'pink' },
-                { cle: 'en-cours', label: 'En cours', cls: 'blue' }, 
-                { cle: 'vendu', label: 'Vendus', cls: 'green' },
-                { cle: 'ancien-modele', label: 'Anciens', cls: 'purple' }
-            ];
-            statutDiv.innerHTML = statuts.map(s => {
-                const n = creations.filter(c => c.statut === s.cle).length;
-                const pct = Math.round(n / total * 100);
-                return `<div class="chart-bar"><span class="chart-bar-label">${s.label}</span><div class="chart-bar-fill ${s.cls}" style="width:${Math.max(pct, 3)}%">${n}</div></div>`;
-            }).join('');
+            if(statutDiv) {
+                const total = creations.length || 1;
+                const statuts = [
+                    { cle: 'en-vente', label: 'En vente', cls: 'amber' }, 
+                    { cle: 'sur-commande', label: 'Sur commande', cls: 'pink' },
+                    { cle: 'en-cours', label: 'En cours', cls: 'blue' }, 
+                    { cle: 'vendu', label: 'Vendus', cls: 'green' },
+                    { cle: 'ancien-modele', label: 'Anciens', cls: 'purple' }
+                ];
+                statutDiv.innerHTML = statuts.map(s => {
+                    const n = creations.filter(c => c.statut === s.cle).length;
+                    const pct = Math.round(n / total * 100);
+                    return `<div class="chart-bar"><span class="chart-bar-label">${s.label}</span><div class="chart-bar-fill ${s.cls}" style="width:${Math.max(pct, 3)}%">${n}</div></div>`;
+                }).join('');
+            }
+
+            // --- 2. VENTES PAR MOIS ---
+            const moisDiv = document.getElementById('chartMois');
+            if (moisDiv) {
+                const vendus = creations.filter(c => c.statut === 'vendu' && c.dateVente);
+                const ventesParMois = {};
+                
+                vendus.forEach(c => {
+                    const date = new Date(c.dateVente + 'T12:00:00'); // Midi pour éviter les décalages
+                    const moisAnnee = date.toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
+                    ventesParMois[moisAnnee] = (ventesParMois[moisAnnee] || 0) + 1;
+                });
+
+                const maxMois = Math.max(...Object.values(ventesParMois), 1);
+                
+                if (Object.keys(ventesParMois).length > 0) {
+                    moisDiv.innerHTML = Object.entries(ventesParMois).map(([mois, count]) => {
+                        const pct = Math.round(count / maxMois * 100);
+                        return `<div class="chart-bar"><span class="chart-bar-label">${mois}</span><div class="chart-bar-fill green" style="width:${Math.max(pct, 5)}%">${count}</div></div>`;
+                    }).join('');
+                } else {
+                    moisDiv.innerHTML = '<p style="font-size:0.9em;color:var(--text-muted)">Aucune vente enregistrée.</p>';
+                }
+            }
+
+            // --- 3. TOP PRIX DE VENTE ---
+            const topDiv = document.getElementById('topPrix');
+            if (topDiv) {
+                const vendus = creations
+                    .filter(c => c.statut === 'vendu' && c.prix)
+                    .sort((a, b) => parseFloat(b.prix) - parseFloat(a.prix))
+                    .slice(0, 5);
+
+                if (vendus.length > 0) {
+                    topDiv.innerHTML = vendus.map(c => `
+                        <div class="list-item">
+                            <strong>${escapeHtml(c.nom)}</strong>
+                            <span>${parseFloat(c.prix).toFixed(2)} €</span>
+                        </div>
+                    `).join('');
+                } else {
+                    topDiv.innerHTML = '<p style="font-size:0.9em;color:var(--text-muted)">Aucune vente.</p>';
+                }
+            }
+
+            // --- 4. DERNIÈRES VENTES ---
+            const dernieresDiv = document.getElementById('dernieresVentes');
+            if (dernieresDiv) {
+                const vendus = creations
+                    .filter(c => c.statut === 'vendu' && c.dateVente)
+                    .sort((a, b) => new Date(b.dateVente) - new Date(a.dateVente))
+                    .slice(0, 5);
+
+                if (vendus.length > 0) {
+                    dernieresDiv.innerHTML = vendus.map(c => `
+                        <div class="list-item">
+                            <strong>${escapeHtml(c.nom)}</strong>
+                            <span>${formaterDate(c.dateVente)}</span>
+                        </div>
+                    `).join('');
+                } else {
+                    dernieresDiv.innerHTML = '<p style="font-size:0.9em;color:var(--text-muted)">Aucune vente.</p>';
+                }
+            }
         }
 
         function ouvrirFormulaire(creation = null) {
@@ -762,7 +924,9 @@
             } else {
                 document.getElementById('titreModale').textContent = 'Nouvelle création';
                 document.getElementById('creationId').value = '';
-                document.getElementById('ordre').value = 9999;
+                // Place la nouvelle création à la fin
+                const maxOrdre = creations.length > 0 ? Math.max(...creations.map(c => c.ordre || 0)) : 0;
+                document.getElementById('ordre').value = maxOrdre + 1;
             }
             
             afficherApercuPhotos();
@@ -806,12 +970,23 @@
         }
 
         async function previewPhotos(event) {
-            const files = event.target.files;
+            const files = Array.from(event.target.files);
             const statusText = document.getElementById('uploadStatus');
+            
+            if (photosActuelles.length + files.length > 5) {
+                alert("Maximum 5 photos par création.");
+                event.target.value = '';
+                return;
+            }
+
             for (let i = 0; i < files.length; i++) {
                 statusText.textContent = `Compression de la photo ${i+1}/${files.length}...`;
-                const compressedBase64 = await compresserImage(files[i]);
-                photosActuelles.push(compressedBase64);
+                try {
+                    const compressedBase64 = await compresserImage(files[i]);
+                    photosActuelles.push(compressedBase64);
+                } catch(e) {
+                    console.error(e);
+                }
             }
             afficherApercuPhotos();
             statusText.textContent = 'Photos prêtes !';
@@ -829,13 +1004,20 @@
                     img.onload = () => {
                         const canvas = document.createElement('canvas');
                         const MAX_WIDTH = 800;
-                        const scaleSize = MAX_WIDTH / img.width;
-                        canvas.width = MAX_WIDTH;
+                        // Ne pas agrandir les petites images
+                        const scaleSize = Math.min(1, MAX_WIDTH / img.width); 
+                        canvas.width = img.width * scaleSize;
                         canvas.height = img.height * scaleSize;
                         const ctx = canvas.getContext('2d');
                         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                        const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-                        resolve(dataUrl);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+                        
+                        if (dataUrl.length > 950 * 1024) {
+                            alert("L'image est trop lourde après compression. Essayez une image plus petite.");
+                            reject("Trop lourd");
+                        } else {
+                            resolve(dataUrl);
+                        }
                     };
                     img.onerror = reject;
                 };
@@ -845,6 +1027,10 @@
 
         async function sauvegarderCreation(event) {
             event.preventDefault();
+            const btn = document.getElementById('btnSubmit');
+            btn.disabled = true;
+            btn.textContent = 'Sauvegarde...';
+
             const id = document.getElementById('creationId').value;
             const data = {
                 nom: document.getElementById('nom').value.trim(),
@@ -856,14 +1042,24 @@
                 dateVente: document.getElementById('dateVente').value,
                 ordre: parseInt(document.getElementById('ordre').value) || 9999
             };
+            
             const { db, collection, addDoc, doc, updateDoc } = window.FB;
-            if (id) { await updateDoc(doc(db, "creations", id), data); }
-            else { 
-                data.likes = 0;
-                await addDoc(collection(db, "creations"), data); 
+            try {
+                if (id) { 
+                    await updateDoc(doc(db, "creations", id), data); 
+                } else { 
+                    data.likes = 0;
+                    await addDoc(collection(db, "creations"), data); 
+                }
+                fermerFormulaire();
+                chargerCreations();
+            } catch(e) {
+                console.error(e);
+                alert("Erreur lors de la sauvegarde.");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '💾 Enregistrer';
             }
-            fermerFormulaire();
-            chargerCreations();
         }
 
         async function modifierCreation(id) {
@@ -872,10 +1068,15 @@
         }
 
         async function supprimerCreation(id) {
-            if (!confirm('Supprimer ?')) return;
+            if (!confirm('Voulez-vous vraiment supprimer cette création ?')) return;
             const { db, doc, deleteDoc } = window.FB;
-            await deleteDoc(doc(db, "creations", id));
-            chargerCreations();
+            try {
+                await deleteDoc(doc(db, "creations", id));
+                chargerCreations();
+            } catch(e) {
+                console.error(e);
+                alert("Erreur lors de la suppression.");
+            }
         }
 
         function afficherAvisAdmin() {
@@ -890,17 +1091,17 @@
                 msgVide.style.display = 'none';
                 gridAttente.innerHTML = avisEnAttente.map(a => {
                     const prod = creations.find(c => c.id === a.creationId);
-                    const prodName = prod ? prod.nom : 'Produit inconnu';
+                    const prodName = prod ? escapeHtml(prod.nom) : 'Produit inconnu';
                     return `
                     <div class="avis-card">
                         <div class="avis-header">
                             <div>
-                                <div class="avis-name">${a.nom}</div>
+                                <div class="avis-name">${escapeHtml(a.nom)}</div>
                                 <div style="font-size:0.8em; color:var(--text-muted)">Pour : ${prodName}</div>
                             </div>
                             <div class="avis-stars">${'★'.repeat(a.note)}${'☆'.repeat(5-a.note)}</div>
                         </div>
-                        <div class="avis-text">"${a.commentaire}"</div>
+                        <div class="avis-text">"${escapeHtml(a.commentaire)}"</div>
                         <div class="avis-actions">
                             <button class="btn-primary" onclick="publierAvis('${a.id}')">✅ Publier</button>
                             <button class="btn-danger" onclick="supprimerAvis('${a.id}')">🗑️ Supprimer</button>
@@ -914,17 +1115,17 @@
             } else {
                 gridPublies.innerHTML = avisPublies.map(a => {
                     const prod = creations.find(c => c.id === a.creationId);
-                    const prodName = prod ? prod.nom : 'Produit inconnu';
+                    const prodName = prod ? escapeHtml(prod.nom) : 'Produit inconnu';
                     return `
                     <div class="avis-card" style="border-color: var(--success)">
                         <div class="avis-header">
                             <div>
-                                <div class="avis-name">${a.nom}</div>
+                                <div class="avis-name">${escapeHtml(a.nom)}</div>
                                 <div style="font-size:0.8em; color:var(--text-muted)">Pour : ${prodName}</div>
                             </div>
                             <div class="avis-stars">${'★'.repeat(a.note)}${'☆'.repeat(5-a.note)}</div>
                         </div>
-                        <div class="avis-text">"${a.commentaire}"</div>
+                        <div class="avis-text">"${escapeHtml(a.commentaire)}"</div>
                         <div class="avis-actions">
                             <button class="btn-danger" onclick="supprimerAvis('${a.id}')">🗑️ Supprimer</button>
                         </div>
@@ -951,10 +1152,10 @@
             const stars = document.querySelectorAll('.star-rating span');
             stars.forEach((star, index) => {
                 if (index < n) {
-                    star.innerHTML = '★'; // Étoile pleine
+                    star.innerHTML = '★';
                     star.classList.add('active');
                 } else {
-                    star.innerHTML = '☆'; // Étoile vide
+                    star.innerHTML = '☆';
                     star.classList.remove('active');
                 }
             });
@@ -980,17 +1181,16 @@
                     statut: 'en-attente',
                     date: new Date().toISOString()
                 });
-                alert("Merci ! Votre avis a bien été envoyé. Il sera publié après validation par Iris.");
+                alert("Merci ! Votre avis a bien été envoyé. Il sera publié après validation.");
                 document.getElementById('formAvis').reset();
                 setNote(5); 
                 fermerDetail(); 
             } catch (e) {
                 console.error("Erreur envoi avis:", e);
-                alert("Erreur lors de l'envoi. Vérifie ta connexion.");
+                alert("Erreur lors de l'envoi.");
             }
         }
 
-        // === FONCTION POUR LE ZOOM PHOTO ===
         function ouvrirZoom(src) {
             document.getElementById('imageZoom').src = src;
             document.getElementById('imageModal').classList.add('actif');
@@ -1005,13 +1205,13 @@
             if (!c) return;
             document.getElementById('detailTitre').textContent = c.nom;
             
-            // Ajout du onclick pour le zoom
             let photosHtml = c.photos && c.photos.length > 0 
-                ? `<div class="detail-galerie">${c.photos.map(p => `<img src="${p}" class="detail-image" onclick="ouvrirZoom('${p}')">`).join('')}</div>` 
+                ? `<div class="detail-galerie">${c.photos.map(p => `<img src="${p}" class="detail-image" onclick="ouvrirZoom(this.src)" alt="">`).join('')}</div>` 
                 : `<div class="carte-image" style="height:300px;">🌸</div>`;
             
             const nbLikes = c.likes || 0;
-            const heartIcon = nbLikes > 0 ? '❤️' : '🤍';
+            const hasLiked = localStorage.getItem('liked_' + c.id);
+            const heartIcon = hasLiked ? '❤️' : '🤍';
 
             const avisProduit = avisPublies.filter(a => a.creationId === c.id);
             
@@ -1020,15 +1220,18 @@
                 avisHtml = avisProduit.map(a => `
                     <div class="avis-item">
                         <div class="avis-item-header">
-                            <span class="avis-item-name">${a.nom}</span>
+                            <span class="avis-item-name">${escapeHtml(a.nom)}</span>
                             <span class="avis-item-stars">${'★'.repeat(a.note)}${'☆'.repeat(5-a.note)}</span>
                         </div>
-                        <div class="avis-item-text">"${a.commentaire}"</div>
+                        <div class="avis-item-text">"${escapeHtml(a.commentaire)}"</div>
                     </div>
                 `).join('');
             } else {
                 avisHtml = `<p style="font-size:0.9em; color:var(--text-muted); font-style:italic;">Aucun avis pour le moment. Soyez le premier !</p>`;
             }
+
+            const isVintedSafe = c.lienVinted && isSafeUrl(c.lienVinted);
+            const vintedBtn = isVintedSafe ? `<a href="${escapeHtml(c.lienVinted)}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="text-decoration:none;">🔗 Vinted</a>` : '';
 
             document.getElementById('detailContenu').innerHTML = `
                 ${photosHtml}
@@ -1036,17 +1239,17 @@
                     <div class="detail-info-item"><label>Prix</label><span>${c.prix ? parseFloat(c.prix).toFixed(2) + ' €' : '—'}</span></div>
                     <div class="detail-info-item"><label>Statut</label><span>${c.statut}</span></div>
                 </div>
-                ${c.description ? `<div class="detail-description">${c.description}</div>` : ''}
+                ${c.description ? `<div class="detail-description">${escapeHtml(c.description)}</div>` : ''}
                 <div class="detail-actions">
-                    ${c.lienVinted ? `<a href="${c.lienVinted}" target="_blank" class="btn-primary" style="text-decoration:none;">🔗 Vinted</a>` : ''}
+                    ${vintedBtn}
                     
                     <div class="social-buttons">
-                        <a href="${MON_INSTAGRAM}" target="_blank" class="btn-secondary" style="text-decoration:none;">📸 Instagram</a>
-                        <a href="${MON_TIKTOK}" target="_blank" class="btn-secondary" style="text-decoration:none;">🎵 TikTok</a>
-                        <a href="${MON_FACEBOOK}" target="_blank" class="btn-secondary" style="text-decoration:none;">📘 Facebook</a>
+                        <a href="${MON_INSTAGRAM}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none;">📸 Instagram</a>
+                        <a href="${MON_TIKTOK}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none;">🎵 TikTok</a>
+                        <a href="${MON_FACEBOOK}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration:none;">📘 Facebook</a>
                     </div>
                     
-                    <button id="likeBtnDetail" class="like-btn-detail ${nbLikes > 0 ? 'liked' : ''}" data-id="${c.id}" onclick="liker('${c.id}', event)" style="margin-top: 10px;">
+                    <button id="likeBtnDetail" class="like-btn-detail ${hasLiked ? 'liked' : ''}" data-id="${c.id}" onclick="liker('${c.id}', event)" style="margin-top: 10px;">
                         ${heartIcon} J'aime (${nbLikes})
                     </button>
 
@@ -1074,11 +1277,11 @@
                             </div>
                             <div class="form-avis-group">
                                 <label>Votre prénom / pseudo *</label>
-                                <input type="text" id="avisNom" required placeholder="Ex: Marie L.">
+                                <input type="text" id="avisNom" required placeholder="Ex: Marie L." maxlength="50">
                             </div>
                             <div class="form-avis-group">
                                 <label>Votre commentaire *</label>
-                                <textarea id="avisCommentaire" rows="2" required placeholder="Qu'avez-vous pensé de cette création ?"></textarea>
+                                <textarea id="avisCommentaire" rows="2" required placeholder="Qu'avez-vous pensé de cette création ?" maxlength="500"></textarea>
                             </div>
                             <button type="submit" class="btn-primary" style="width:100%; justify-content:center;">Envoyer mon avis</button>
                         </form>
@@ -1087,11 +1290,11 @@
             `;
             document.getElementById('modaleDetail').classList.add('actif');
             
+            // Réinitialise les étoiles à 5 par défaut à l'ouverture
             setTimeout(() => setNote(5), 10);
         }
 
         function fermerDetail() { document.getElementById('modaleDetail').classList.remove('actif'); }
-        function formaterDate(dateStr) { return new Date(dateStr).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }); }
         function toggleDarkMode() { document.body.classList.toggle('dark'); }
     </script>
 </body>
